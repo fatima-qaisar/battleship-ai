@@ -15,7 +15,7 @@ MISS = 3
 # There are five types of ships, and the number represent how many blocks it takes up.
 FLEET = {
     "Carrier": 5,
-    "Ship": 4,
+    "Battleship": 4,
     "Cruiser": 3,
     "Submarine": 2,
     "Destroyer": 1

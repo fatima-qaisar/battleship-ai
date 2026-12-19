@@ -1,17 +1,6 @@
 import random
 import config
-
-class Ship:
-    def __init__(self, name, length):
-        self.name = name
-        self.length = length
-        self.coordinates = []
-        self.hits = 0
-
-    # A ship sinks if it has taken as many hits as its length.
-    def is_sunk(self):
-        return self.hits >= self.length
-
+from .ship import Ship
 
 # Checks is a ship can be placed on a specific block
 def can_place_ship(board, length, x, y, orientation):
