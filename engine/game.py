@@ -2,7 +2,7 @@ import json
 
 from .board import Board
 from .ship_placement import place_ships_randomly
-
+from pathlib import Path
 
 class Game:
     def __init__ (self):
@@ -47,9 +47,12 @@ class Game:
 
         return result
 
-    # aving game file
+    # Saving game file
     def save_game(self, filename="game_save.json"):
-        save_date = {
+        project_root = Path(__file__).resolve().parent.parent
+        save_path = project_root / filename
+
+        save_data = {
             "current_turn": self.current_turn,
             "game_over": self.game_over,
             "winner": self.winner,
@@ -57,25 +60,31 @@ class Game:
             "ai_grid": self.ai_board.grid,
         }
 
-        with open(filename, "w") as f:
-            json.dump(save_date, f, indent=4)
-        print(f"Game saved successfully to {filename}!")
+        with open(save_path, "w") as f:
+            json.dump(save_data, f, indent=4)
 
-    # loading game file
+        print(f"Game saved successfully to {save_path}!")
+
+    # Loading game file
     def load_game(self, filename="game_save.json"):
-        try:
-            with open(filename, "r") as f:
-                save_date = json.load(f)
+        project_root = Path(__file__).resolve().parent.parent
+        save_path = project_root / filename
 
-            self.current_turn = save_date["current_turn"]
-            self.game_over = save_date["game_over"]
-            self.winner = save_date["winner"]
-            self.player_board.grid = save_date["player_grid"]
-            self.ai_board.grid = save_date["ai_board_grid"]
-            print(f"Game loaded successfully from {filename}!")
+        try:
+            with open(save_path, "r") as f:
+                save_data = json.load(f)
+
+            self.current_turn = save_data["current_turn"]
+            self.game_over = save_data["game_over"]
+            self.winner = save_data["winner"]
+            self.player_board.grid = save_data["player_grid"]
+            self.ai_board.grid = save_data["ai_grid"]
+
+            print(f"Game loaded successfully from {save_path}!")
             return True
+
         except FileNotFoundError:
-            print(f"No save file found at {filename}.")
+            print(f"No save file found at {save_path}.")
             return False
 
 # TEST 3: Check if game works for a single move.
