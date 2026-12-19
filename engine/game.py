@@ -1,7 +1,7 @@
 import json
 
-from engine.board import Board
-from ship_placement import place_ships_randomly
+from .board import Board
+from .ship_placement import place_ships_randomly
 
 
 class Game:
