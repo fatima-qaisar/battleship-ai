@@ -43,8 +43,3 @@ def generate_game_dataset(filename="battleship_dataset.csv", num_games=200):
         writer.writerows(all_rows)
 
     print(f"Done! Generated {len(all_rows)} rows across {num_games} games in '{filename}'.")
-
-# TEST 3: Dataset generated
-# Status: Pass
-if __name__ == "__main__":
-    generate_game_dataset(num_games=200)
