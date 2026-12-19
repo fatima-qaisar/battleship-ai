@@ -11,10 +11,11 @@ Coordinates: (x, y) = (column, row); grids are indexed grid[y][x] like Board.gri
 """
 
 import random
-import warnings
 import config
+
 from engine.ship import Ship
 from engine.ship_placement import can_place_ship, place_ship
+from ai.conventional.probability import get_probability_heatmap
 from .opponent_model import build_opponent_model
 
 
@@ -28,12 +29,6 @@ PLACEMENT_MIN_WEIGHT = 0.01  # keeps every legal position possible (never weight
 # With strength 1.0 a cell the player always hides ships in is worth up to 2x.
 MAX_BIAS_STRENGTH = 1.0
 
-# Name Member 2 should give their heatmap function in probability.py:
-#   get_probability_heatmap(board, remaining_ships) -> 10x10 list, heatmap[y][x]
-BASE_HEATMAP_FUNCTION_NAME = "get_probability_heatmap"
-
-# Built-in fallback heatmap: a window covering an unsunk hit counts 10x per hit.
-_HIT_WINDOW_BOOST = 10
 
 
 # -------------------------------------------------------------- helpers
@@ -80,64 +75,8 @@ def _neutral_model():
 def _window(x, y, length, orientation):
     if orientation == "H":
         return [(x + i, y) for i in range(length)]
+
     return [(x, y + i) for i in range(length)]
-
-
-# ---------------------------------------------------- fallback base heatmap
-def _fallback_base_heatmap(board, remaining_ships):
-    """
-    Classic Battleship density map, used until/unless Member 2's probability.py
-    provides its own.
-
-    For every remaining ship, every position that still fits (no MISS, no sunk
-    ship in the way) adds 1 to each unshot cell it covers; positions overlapping
-    an unsunk hit count 10x per hit, which makes the AI finish off ships it has
-    found.
-    """
-    n = config.GRID_SIZE
-    view = board.get_hidden_board_view()
-    sunk = _sunk_cells(board)
-    heat = [[0.0] * n for _ in range(n)]
-
-    for ship in remaining_ships:
-        length = _ship_length(ship)
-        for orientation in ("H", "V"):
-            if length == 1 and orientation == "V":
-                continue  # a 1-cell ship is the same either way; don't double count
-            for y in range(n):
-                for x in range(n):
-                    cells = _window(x, y, length, orientation)
-                    if any(not (0 <= cx < n and 0 <= cy < n) for cx, cy in cells):
-                        continue
-                    if any(view[cy][cx] == config.MISS or (cx, cy) in sunk for cx, cy in cells):
-                        continue
-                    hits = sum(1 for cx, cy in cells if view[cy][cx] == config.HIT)
-                    weight = _HIT_WINDOW_BOOST ** hits
-                    for cx, cy in cells:
-                        if view[cy][cx] == config.EMPTY:
-                            heat[cy][cx] += weight
-    return heat
-
-
-def _resolve_base_heatmap_fn():
-    """Here probability function is required when Fatima uploads."""
-    try:
-        from ai.conventional import probability
-    except ModuleNotFoundError as error:
-        if error.name != "probability":
-            raise  # probability.py exists but is broken: don't hide that
-        return _fallback_base_heatmap
-
-    function = getattr(probability, BASE_HEATMAP_FUNCTION_NAME, None)
-    if function is None:
-        warnings.warn(
-            f"probability.py has no {BASE_HEATMAP_FUNCTION_NAME}(); "
-            "using the built-in fallback heatmap instead."
-        )
-        return _fallback_base_heatmap
-    return function
-
-
 # -------------------------------------------------------------- placement
 def adaptive_ship_placement(board, opponent_model=None):
     """
@@ -180,7 +119,7 @@ def adaptive_ship_placement(board, opponent_model=None):
 
 
 # ---------------------------------------------------------------- shooting
-def get_hard_ai_shot(board, remaining_ships, opponent_model=None, base_heatmap_fn=None):
+def get_hard_ai_shot(board, remaining_ships, opponent_model=None):
     """
     Choose the AI's next shot at `board` (the HUMAN's board).
 
@@ -213,8 +152,13 @@ def get_hard_ai_shot(board, remaining_ships, opponent_model=None, base_heatmap_f
     if not candidates:
         raise ValueError("No unshot cells left to target.")
 
-    base_fn = base_heatmap_fn or _resolve_base_heatmap_fn()
-    base = base_fn(board, remaining_ships)
+    sunk = _sunk_cells(board)
+
+    base = get_probability_heatmap(
+        view,
+        remaining_ships,
+        sunk_cells=sunk
+    )
     if len(base) != n or any(len(row) != n for row in base):
         raise ValueError(f"Base heatmap must be {n}x{n}, indexed heatmap[y][x].")
 

@@ -646,4 +646,3 @@ class BattleshipUI:
                 "Load Failed",
                 "No saved game found."
             )
-q
