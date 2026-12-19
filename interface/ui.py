@@ -2,12 +2,13 @@ import tkinter as tk
 from tkinter import messagebox
 import config
 from engine.game import Game
+from ai.conventional.random_ai import RandomAI
 
 class BattleshipUI:
-    def __init__(self, root, ai_move_fn=None):
+    def __init__(self, root):
         self.root = root
         self.root.title("Battleship AI")
-        self.ai_move_fn = ai_move_fn # Function from Member 2/3: takes board, returns (x, y)
+        self.ai = RandomAI()
 
         self.game = Game()
         self.player_shots = {} # Tracks (x, y) -> "HIT" or "MISS" on AI board
@@ -81,30 +82,36 @@ class BattleshipUI:
         self.root.after(300, self.run_ai_turn)
 
     def run_ai_turn(self):
-        """Gets a move from the AI function and executes it."""
+        """Gets a move from RandomAI and executes it."""
+
         if self.game.game_over or self.game.current_turn != "AI":
             return
 
-        if self.ai_move_fn:
-            x, y = self.ai_move_fn(self.game.player_board)
-        else:
-            # Fallback random move if AI isn't connected yet
-            import random
-            while True:
-                x = random.randint(0, config.GRID_SIZE - 1)
-                y = random.randint(0, config.GRID_SIZE - 1)
+        # Give AI only the information visible to an opponent.
+        board_view = self.game.player_board.get_hidden_board_view()
 
-                if (x, y) not in self.ai_shots:
-                    break
+        # Ask RandomAI to choose a coordinate.
+        shot = self.ai.choose_shot(board_view)
 
+        if shot is None:
+            self.status_label.config(text="AI has no available moves.")
+            return
+
+        x, y = shot
+
+        # Game processes the attack.
         result = self.game.play_turn(x, y)
+
         self.ai_shots[(x, y)] = result
         self.refresh_boards()
 
         if self.game.game_over:
             self.status_label.config(text=f"Game Over! Winner: {self.game.winner}")
             messagebox.showinfo("Game Over", f"{self.game.winner} wins!")
-        else: self.status_label.config(text=f"AI fired at ({x}, {y}): {result}. Your turn!")
+        else:
+            self.status_label.config(
+                text=f"AI fired at ({x}, {y}): {result}. Your turn!"
+            )
 
     def refresh_boards(self):
         """Updates cell colors based on ships, hits, and misses."""
