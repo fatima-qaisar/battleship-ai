@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import messagebox
 import config
-from game import Game
+from engine.game import Game
 
 class BattleshipUI:
     def __init__(self, root, ai_move_fn=None):

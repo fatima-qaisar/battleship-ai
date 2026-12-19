@@ -73,7 +73,7 @@ def place_ships_randomly(board):
 # Test 2: Ship Placed.
 # Status: Pass.
 if __name__ == "__main__":
-    from board import Board
+    from engine.board import Board
 
     test_board = Board()
     place_ships_randomly(test_board)

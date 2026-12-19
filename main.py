@@ -1,5 +1,5 @@
 import tkinter as tk
-from ui import BattleshipUI
+from interface.ui import BattleshipUI
 
 # Once Member 2/3 pushes their AI file (e.g., ai.py), import their move function here:
 # from ai import get_ai_move

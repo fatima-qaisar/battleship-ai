@@ -1,7 +1,7 @@
 import csv
 import random
 import config
-from game import Game
+from engine.game import Game
 
 def simulate_random_shot(already_shot):
     """Picks a random (x, y) coordinate that hasn't been shot yet."""

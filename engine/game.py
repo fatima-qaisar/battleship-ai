@@ -1,7 +1,6 @@
 import json
-import config
 
-from board import Board
+from engine.board import Board
 from ship_placement import place_ships_randomly
 
 
