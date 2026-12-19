@@ -87,19 +87,3 @@ def place_ships_randomly(board):
                     y,
                     orientation
                 )
-
-
-if __name__ == "__main__":
-    from board import Board
-
-    test_board = Board()
-    place_ships_randomly(test_board)
-
-    print("Random placement completed.")
-    print("Ships placed:", len(test_board.ships))
-
-    for ship in test_board.ships:
-        print(
-            f"{ship.name} (length {ship.length}): "
-            f"{ship.coordinates}"
-        )
