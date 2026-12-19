@@ -12,3 +12,6 @@ def main():
     # Pass ai_move_fn=get_ai_move once the AI module is ready; None uses the built-in random fallback
     app = BattleshipUI(root, ai_move_fn=hard_ai)
     root.mainloop()
+
+if __name__ == "__main__":
+    main()
