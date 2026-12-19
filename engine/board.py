@@ -46,7 +46,7 @@ class Board:
             self.grid[y][x] = config.MISS
             return "MISS"
         else:
-            return "ALREADY ATTACKED"
+            return "ALREADY_ATTACKED"
 
     # Another grid that covers our original grid so opponent can't see where our ships are.
     #
