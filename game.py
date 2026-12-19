@@ -136,16 +136,3 @@ class Game:
             print(f"Could not load saved game: {error}")
             return False
 
-
-if __name__ == "__main__":
-    game = Game()
-
-    print("New Game Started!")
-    print("Current turn:", game.current_turn)
-
-    result = game.play_turn(0, 0)
-
-    print("Player shot at (0, 0):", result)
-    print("Current turn after shot:", game.current_turn)
-
-    game.save_game("test_save.json")
