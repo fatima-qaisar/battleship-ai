@@ -37,11 +37,16 @@ class Board:
 
         if current_square == config.SHIP:
             self.grid[y][x] = config.HIT
+
             for ship in self.ships:
                 if (x, y) in ship.coordinates:
                     ship.hits += 1
-                    break
-            return "HIT"
+
+                    if ship.is_sunk():
+                        return "SUNK"
+
+                    return "HIT"
+                
         elif current_square == config.EMPTY:
             self.grid[y][x] = config.MISS
             return "MISS"

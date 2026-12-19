@@ -120,7 +120,7 @@ class BattleshipUI:
             # Update Player Board
                 p_btn = self.player_buttons[y][x]
                 if (x, y) in self.ai_shots:
-                    is_hit = self.ai_shots[(x, y)] == "HIT"
+                    is_hit = self.ai_shots[(x, y)] in ("HIT", "SUNK")
                     p_btn.config(bg="red" if is_hit else "gray", text="X" if is_hit else "•")
                 elif self.game.player_board.grid[y][x] == config.SHIP:
                     p_btn.config(bg="darkgray", text="S")
@@ -129,7 +129,7 @@ class BattleshipUI:
                 # Update AI Board (keep unhit enemy ships hidden!)
                 a_btn = self.ai_buttons[y][x]
                 if (x, y) in self.player_shots:
-                    is_hit = self.player_shots[(x, y)] == "HIT"
+                    is_hit = self.player_shots[(x, y)] in ("HIT", "SUNK")
                     a_btn.config(bg="red" if is_hit else "gray", text="X" if is_hit else "•", state = tk.DISABLED )
                 else:
                     a_btn.config(bg="lightblue", text="", state=tk.NORMAL)

@@ -38,7 +38,7 @@ class Game:
         result = target_board.receive_attack(x, y)
 
         # attacks and checks if game over and winner
-        if result in ["HIT", "MISS"]:
+        if result in ["HIT", "MISS", "SUNK"]:
             if target_board.is_all_sunk():
                 self.game_over = True
                 self.winner = self.current_turn
