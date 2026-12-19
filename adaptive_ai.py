@@ -121,7 +121,7 @@ def _fallback_base_heatmap(board, remaining_ships):
 
 
 def _resolve_base_heatmap_fn():
-    """Use Member 2's function if probability.py exists, else our fallback."""
+    """Here probability function is required when Fatima uploads."""
     try:
         import probability
     except ModuleNotFoundError as error:
