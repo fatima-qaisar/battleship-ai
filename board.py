@@ -66,9 +66,3 @@ class Board:
             for square in row
         )
 
-
-if __name__ == "__main__":
-    board = Board()
-    print("Board created successfully.")
-    print("Total rows:", len(board.grid))
-    print("Total columns:", len(board.grid[0]))
