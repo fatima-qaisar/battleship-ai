@@ -1,7 +1,7 @@
 
 import tkinter as tk
 
-from interface.ui import BattleshipUI
+from ui.main_window import BattleshipUI
 from ai.adaptive.adaptive_ai import HardAI
 
 

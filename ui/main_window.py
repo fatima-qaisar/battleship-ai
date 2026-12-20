@@ -1,4 +1,3 @@
-
 import tkinter as tk
 from tkinter import messagebox
 
@@ -12,6 +11,9 @@ from engine.ship_placement import (
 )
 from ai.conventional.random_ai import RandomAI
 from ai.adaptive.player_history import save_match_data
+from .board_view import BoardView
+from .components import StyledButton
+from .placement_view import PlacementView
 
 
 class BattleshipUI:
@@ -79,6 +81,8 @@ class BattleshipUI:
         )
         ai_frame.grid(row=0, column=1, padx=15)
 
+        self.board_view = BoardView(self)
+
         self.player_buttons = self._create_grid(
             player_frame, "PLAYER"
         )
@@ -88,100 +92,51 @@ class BattleshipUI:
 
         # -------------------- Placement Controls --------------------
 
-        placement_controls = tk.Frame(root)
-        placement_controls.pack(pady=5)
-
-        self.rotate_btn = tk.Button(
-            placement_controls,
-            text="Orientation: Horizontal (R)",
-            command=self.toggle_orientation,
-            width=24
-        )
-        self.rotate_btn.pack(side=tk.LEFT, padx=5)
-
-        self.random_btn = tk.Button(
-            placement_controls,
-            text="Randomize My Ships",
-            command=self.randomize_player_ships,
-            width=18
-        )
-        self.random_btn.pack(side=tk.LEFT, padx=5)
-
-        self.root.bind(
-            "<r>", lambda event: self.toggle_orientation()
-        )
-        self.root.bind(
-            "<R>", lambda event: self.toggle_orientation()
-        )
+        self.placement_view = PlacementView(root, self)
+        self.placement_view.pack(pady=10)
 
         # -------------------- Game Controls --------------------
 
-        controls = tk.Frame(root)
-        controls.pack(pady=10)
+        controls = tk.Frame(root, bg="#E8F1EC")
+        controls.pack(pady=12)
 
-        tk.Button(
+        StyledButton(
             controls,
             text="New Game",
             command=self.reset_game,
-            width=12
-        ).pack(side=tk.LEFT, padx=5)
+            width=135,
+            height=44,
+            fill="#168C91",
+            hover_fill="#0F737A"
+        ).pack(side=tk.LEFT, padx=8)
 
-        tk.Button(
+        StyledButton(
             controls,
             text="Save Game",
             command=self.save_game,
-            width=12
-        ).pack(side=tk.LEFT, padx=5)
+            width=135,
+            height=44,
+            fill="#35A982",
+            hover_fill="#248866"
+        ).pack(side=tk.LEFT, padx=8)
 
-        tk.Button(
+        StyledButton(
             controls,
             text="Load Game",
             command=self.load_game,
-            width=12
-        ).pack(side=tk.LEFT, padx=5)
-
-        self.update_placement_status()
-        self.refresh_boards()
+            width=135,
+            height=44,
+            fill="#F0B83F",
+            hover_fill="#D99B1F",
+            text_color="#294C50"
+        ).pack(side=tk.LEFT, padx=8)
 
     # =========================================================
     # GRID CREATION
     # =========================================================
 
     def _create_grid(self, parent, board_type):
-
-        buttons = []
-
-        for y in range(config.GRID_SIZE):
-            row_buttons = []
-
-            for x in range(config.GRID_SIZE):
-
-                if board_type == "PLAYER":
-                    command = (
-                        lambda cx=x, cy=y:
-                        self.on_player_board_click(cx, cy)
-                    )
-                else:
-                    command = (
-                        lambda cx=x, cy=y:
-                        self.on_player_click(cx, cy)
-                    )
-
-                btn = tk.Button(
-                    parent,
-                    text="",
-                    width=3,
-                    height=1,
-                    bg="lightblue",
-                    command=command
-                )
-
-                btn.grid(row=y, column=x, padx=1, pady=1)
-                row_buttons.append(btn)
-
-            buttons.append(row_buttons)
-
-        return buttons
+        return self.board_view.create_grid(parent, board_type)
 
     # =========================================================
     # SHIP PLACEMENT
@@ -205,9 +160,7 @@ class BattleshipUI:
             else "Vertical"
         )
 
-        self.rotate_btn.config(
-            text=f"Orientation: {orientation} (R)"
-        )
+        self.placement_view.set_orientation(orientation)
 
         self.update_placement_status()
 
@@ -296,8 +249,7 @@ class BattleshipUI:
 
         self.placing_ships = False
 
-        self.rotate_btn.config(state=tk.DISABLED)
-        self.random_btn.config(state=tk.DISABLED)
+        self.placement_view.set_enabled(False)
 
         self.status_label.config(
             text="All ships placed! Your turn. Click Enemy Waters to fire."
@@ -454,97 +406,7 @@ class BattleshipUI:
     # =========================================================
 
     def refresh_boards(self):
-
-        for y in range(config.GRID_SIZE):
-            for x in range(config.GRID_SIZE):
-
-                # ---------------- Player Board ----------------
-
-                player_button = self.player_buttons[y][x]
-
-                if (x, y) in self.ai_shots:
-
-                    result = self.ai_shots[(x, y)]
-
-                    if result in ("HIT", "SUNK"):
-                        player_button.config(
-                            bg="red", text="X", state=tk.DISABLED
-                        )
-                    else:
-                        player_button.config(
-                            bg="gray", text="•", state=tk.DISABLED
-                        )
-
-                elif self.game.player_board.grid[y][x] == config.SHIP:
-
-                    player_button.config(
-                        bg="darkgray",
-                        text="S",
-                        state=(
-                            tk.NORMAL if self.placing_ships else tk.DISABLED
-                        )
-                    )
-
-                else:
-
-                    player_button.config(
-                        bg="lightblue",
-                        text="",
-                        state=(
-                            tk.NORMAL if self.placing_ships else tk.DISABLED
-                        )
-                    )
-
-                # ---------------- Enemy Board ----------------
-
-                ai_button = self.ai_buttons[y][x]
-
-                if (x, y) in self.player_shots:
-
-                    result = self.player_shots[(x, y)]
-
-                    if result in ("HIT", "SUNK"):
-                        ai_button.config(
-                            bg="red", text="X", state=tk.DISABLED
-                        )
-                    else:
-                        ai_button.config(
-                            bg="gray", text="•", state=tk.DISABLED
-                        )
-
-                else:
-
-                    ai_button.config(
-                        bg="lightblue",
-                        text="",
-                        state=(
-                            tk.NORMAL
-                            if (
-                                not self.placing_ships
-                                and not self.game.game_over
-                                and self.game.current_turn == "PLAYER"
-                            )
-                            else tk.DISABLED
-                        )
-                    )
-
-        # Update the number of ships that have not been sunk.
-        player_remaining = sum(
-            1 for ship in self.game.player_board.ships
-            if not ship.is_sunk()
-        )
-
-        ai_remaining = sum(
-            1 for ship in self.game.ai_board.ships
-            if not ship.is_sunk()
-        )
-
-        self.ships_label.config(
-            text=(
-                f"Your Ships Remaining: {player_remaining} | "
-                f"Enemy Ships Remaining: {ai_remaining}"
-            )
-        )
+        self.board_view.refresh()
 
     # =========================================================
     # RESET GAME
@@ -567,11 +429,8 @@ class BattleshipUI:
         self.placement_orientation = "H"
         self.match_recorded = False
 
-        self.rotate_btn.config(
-            text="Orientation: Horizontal (R)",
-            state=tk.NORMAL
-        )
-        self.random_btn.config(state=tk.NORMAL)
+        self.placement_view.set_orientation("Horizontal")
+        self.placement_view.set_enabled(True)
 
         self.update_placement_status()
         self.refresh_boards()
@@ -631,8 +490,7 @@ class BattleshipUI:
             self.current_ship_index = len(self.ships_to_place)
             self.match_recorded = False
 
-            self.rotate_btn.config(state=tk.DISABLED)
-            self.random_btn.config(state=tk.DISABLED)
+            self.placement_view.set_enabled(False)
 
             self.status_label.config(
                 text=f"Game loaded! Current turn: {self.game.current_turn}"
