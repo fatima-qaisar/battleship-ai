@@ -1,5 +1,6 @@
 import csv
 import random
+from pathlib import Path
 import config
 from engine.game import Game
 
@@ -12,7 +13,10 @@ def simulate_random_shot(already_shot):
             already_shot.add((x, y))
             return x, y
 
-def generate_game_dataset(filename="battleship_dataset.csv", num_games=200):
+DEFAULT_FILE = Path(__file__).resolve().parent.parent / "data" / "battleship_dataset.csv"
+
+
+def generate_game_dataset(filename=DEFAULT_FILE, num_games=200):
     """Simulates Battleship matches and saves turn-by-turn logs to a CSV file."""
     all_rows = []
     for game_id in range(1, num_games + 1):
@@ -37,9 +41,15 @@ def generate_game_dataset(filename="battleship_dataset.csv", num_games=200):
             all_rows.append(row)
 
         # Write everything to CSV
+    Path(filename).parent.mkdir(parents=True, exist_ok=True)
     with open(filename, "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["game_id", "turn_number", "attacker", "shot_x", "shot_y", "result", "winner"])
         writer.writerows(all_rows)
 
     print(f"Done! Generated {len(all_rows)} rows across {num_games} games in '{filename}'.")
+
+
+if __name__ == "__main__":
+    # python -m evaluation.generate_dataset
+    generate_game_dataset()
