@@ -125,6 +125,24 @@ STRATEGY_LABELS = {
 }
 
 
+# One-line explanations shown on the start screen.
+STRATEGY_DESCRIPTIONS = {
+    "random": "Fires at random cells. A relaxed warm-up game.",
+    "hunt_target": (
+        "Searches in a checkerboard pattern, then follows up every hit "
+        "until the ship sinks."
+    ),
+    "probability": (
+        "Works out where the remaining ships can still fit and always "
+        "fires at the most likely cell."
+    ),
+    "adaptive": (
+        "The probability AI plus a model of YOU: it learns where you hide "
+        "ships and where you like to shoot, and gets sharper every match."
+    ),
+}
+
+
 def make_strategy(name, history=None):
     """Build a strategy by name. `history` only matters for 'adaptive'."""
     name = name.lower().replace("-", "_")

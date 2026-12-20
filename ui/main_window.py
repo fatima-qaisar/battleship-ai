@@ -11,7 +11,6 @@ from engine.ship_placement import (
 )
 from ai.conventional.random_ai import RandomAI
 from ai.adaptive.player_history import save_match_data
-from ai.strategies import STRATEGY_LABELS, STRATEGY_NAMES, make_strategy
 from .board_view import BoardView
 from .components import StyledButton
 from .placement_view import PlacementView
@@ -19,8 +18,10 @@ from .placement_view import PlacementView
 
 class BattleshipUI:
 
-    def __init__(self, root, ai_move_fn=None):
+    def __init__(self, root, ai_move_fn=None, on_menu=None):
         self.root = root
+        self.on_menu = on_menu
+        self.closed = False
         self._set_title(ai_move_fn)
 
         # Use RandomAI by default. A supplied AI can be used instead.
@@ -46,33 +47,6 @@ class BattleshipUI:
 
         # Prevent recording the same completed match twice.
         self.match_recorded = False
-
-        # -------------------- Opponent selection --------------------
-
-        name = getattr(ai_move_fn, "name", None)
-        self.opponent_name = name if name in STRATEGY_LABELS else None
-
-        opponent_frame = tk.Frame(root)
-        opponent_frame.pack(pady=(10, 0))
-
-        tk.Label(
-            opponent_frame,
-            text="Opponent:",
-            font=("Arial", 10, "bold")
-        ).pack(side=tk.LEFT, padx=(0, 6))
-
-        self.opponent_var = tk.StringVar(
-            value=STRATEGY_LABELS.get(self.opponent_name, "Custom")
-        )
-
-        self.opponent_menu = tk.OptionMenu(
-            opponent_frame,
-            self.opponent_var,
-            *[STRATEGY_LABELS[n] for n in STRATEGY_NAMES],
-            command=self.on_opponent_selected
-        )
-        self.opponent_menu.config(width=24)
-        self.opponent_menu.pack(side=tk.LEFT)
 
         # -------------------- Status --------------------
 
@@ -163,9 +137,33 @@ class BattleshipUI:
             text_color="#294C50"
         ).pack(side=tk.LEFT, padx=8)
 
+        if self.on_menu is not None:
+            StyledButton(
+                controls,
+                text="Main Menu",
+                command=self.go_to_menu,
+                width=135,
+                height=44,
+                fill="#718C89",
+                hover_fill="#5B7370"
+            ).pack(side=tk.LEFT, padx=8)
+
     # =========================================================
-    # OPPONENT SELECTION
+    # MENU / WINDOW STATE
     # =========================================================
+
+    def go_to_menu(self):
+        if self._game_in_progress() and not messagebox.askyesno(
+                "Main menu",
+                "Going back to the menu abandons the current game. Continue?"):
+            return
+        self.on_menu()
+
+    def close(self):
+        """Stop reacting to timers and keys before this screen is destroyed."""
+        self.closed = True
+        self.root.unbind("<KeyPress-r>")
+        self.root.unbind("<KeyPress-R>")
 
     def _set_title(self, strategy):
         label = getattr(strategy, "label", "Random")
@@ -177,30 +175,6 @@ class BattleshipUI:
             and not self.game.game_over
             and bool(self.player_shots or self.ai_shots)
         )
-
-    def on_opponent_selected(self, label):
-        name = next(
-            (n for n, text in STRATEGY_LABELS.items() if text == label),
-            None
-        )
-
-        if name is None or name == self.opponent_name:
-            return
-
-        # Switching starts a fresh game, so ask before abandoning one.
-        if self._game_in_progress() and not messagebox.askyesno(
-            "Change opponent",
-            "Changing the opponent abandons the current game. Continue?"
-        ):
-            self.opponent_var.set(
-                STRATEGY_LABELS.get(self.opponent_name, "Custom")
-            )
-            return
-
-        self.opponent_name = name
-        self.ai_move_fn = make_strategy(name)
-        self._set_title(self.ai_move_fn)
-        self.reset_game()
 
     # =========================================================
     # GRID CREATION
@@ -366,6 +340,10 @@ class BattleshipUI:
     # =========================================================
 
     def run_ai_turn(self):
+
+        # The player may have left for the main menu during the AI's delay.
+        if self.closed:
+            return
 
         if self.game.game_over:
             return
