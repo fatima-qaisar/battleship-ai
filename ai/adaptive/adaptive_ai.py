@@ -214,7 +214,7 @@ class ExpertAI(Strategy):
     def choose_shot(self, board):
         remaining_ships = _remaining_lengths(board)
 
-        return get_hard_ai_shot(
+        return get_expert_ai_shot(
             board,
             remaining_ships,
             self.opponent_model

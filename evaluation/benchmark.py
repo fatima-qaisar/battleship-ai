@@ -1,27 +1,20 @@
-"""
-Benchmark: does each AI strategy - and the opponent model - actually work?
+"""Run repeatable experiments comparing the Battleship AI strategies.
 
-Run from the project root:
+Examples (run from the project root):
+    python -m evaluation.benchmark
+    python -m evaluation.benchmark --only shooting --games 30
+    python -m evaluation.benchmark --games 100 --history 10 --save
 
-    python -m evaluation.benchmark                 # everything
-    python -m evaluation.benchmark --only shooting # one experiment
-    python -m evaluation.benchmark --games 100     # faster, noisier
-
-Experiments
-    shooting   shots each strategy needs to sink a profile's fleet (lower = better)
-    placement  shots the profile needs to sink the AI's fleet, random vs adaptive
-               placement (higher = better)
-    learning   adaptive shooting vs number of matches the model has seen
-    matches    full games: win rate of each strategy vs each profile
-
-Everything is seeded, so the same command prints the same numbers.
+The benchmark uses synthetic player profiles. Results describe performance
+against those profiles, not guaranteed performance against real people.
 """
 
 import argparse
 import csv
+from datetime import datetime, timezone
 from pathlib import Path
 
-from evaluation.metrics import fmt, paired_difference, summarize, win_rate
+from evaluation.metrics import paired_difference, summarize, win_rate
 from evaluation.simulate_matches import (
     PROFILES,
     generate_history,
@@ -36,18 +29,40 @@ RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 def _histories(n_matches, seed):
     return {
-        p: generate_history(p, n_matches, seed=seed + i * 7919)
-        for i, p in enumerate(PROFILES)
+        profile: generate_history(profile, n_matches, seed=seed + i * 7919)
+        for i, profile in enumerate(PROFILES)
     }
 
 
-def _table(title, header, rows):
-    print(f"\n### {title}\n")
-    print("| " + " | ".join(header) + " |")
-    print("|" + "|".join("---" for _ in header) + "|")
+def _format_stats(values):
+    stats = summarize(values)
+    if stats["n"] < 2:
+        return f"{stats['mean']:.1f} (n=1; CI unavailable)"
+    return (
+        f"{stats['mean']:.1f} +/- {stats['ci95']:.1f}"
+        f" (median {stats['median']:.1f}, SD {stats['sd']:.1f})"
+    )
+
+
+def _table(title, header, rows, note=None):
+    """Print an aligned table and retain the same data for export."""
+    widths = [len(str(value)) for value in header]
     for row in rows:
-        print("| " + " | ".join(str(c) for c in row) + " |")
-    return {"title": title, "header": header, "rows": rows}
+        for index, value in enumerate(row):
+            widths[index] = max(widths[index], len(str(value)))
+
+    def render(row):
+        return " | ".join(str(value).ljust(widths[i]) for i, value in enumerate(row))
+
+    print(f"\n{title}")
+    print("-" * min(sum(widths) + 3 * (len(widths) - 1), 110))
+    print(render(header))
+    print("-+-".join("-" * width for width in widths))
+    for row in rows:
+        print(render(row))
+    if note:
+        print(f"Note: {note}")
+    return {"title": title, "header": header, "rows": rows, "note": note or ""}
 
 
 def run_shooting(games, hist_matches, seed):
@@ -55,39 +70,62 @@ def run_shooting(games, hist_matches, seed):
     rows, raw = [], {}
     for profile in PROFILES:
         raw[profile] = {
-            s: [shots_to_sink(s, profile, histories[profile], seed + 100_000 + g)
-                for g in range(games)]
-            for s in STRATEGY_NAMES
+            strategy: [
+                shots_to_sink(strategy, profile, histories[profile], seed + 100_000 + game)
+                for game in range(games)
+            ]
+            for strategy in STRATEGY_NAMES
         }
-        rows.append([profile] + [fmt(summarize(raw[profile][s])) for s in STRATEGY_NAMES])
+        rows.append([profile] + [_format_stats(raw[profile][strategy]) for strategy in STRATEGY_NAMES])
 
     result = _table(
-        f"Shots to sink the player's fleet (lower is better; {games} games, "
-        f"model trained on {hist_matches} matches)",
-        ["player profile"] + list(STRATEGY_NAMES), rows)
+        f"SHOOTING | Shots required to sink the player's fleet (n={games}; lower is better)",
+        ["Player profile"] + list(STRATEGY_NAMES), rows,
+        note=f"Each strategy is evaluated against the same profile definition; model history size={hist_matches}.",
+    )
 
     diff_rows = []
     for profile in PROFILES:
-        d, ci = paired_difference(raw[profile]["probability"], raw[profile]["adaptive"])
-        diff_rows.append([profile, f"{d:+.1f} ± {ci:.1f}",
-                          "yes" if abs(d) > ci else "no (within noise)"])
-    _table("Shots saved by adaptive vs plain probability AI (paired, same fleets)",
-           ["player profile", "shots saved ± 95% CI", "significant?"], diff_rows)
-    return result
+        # Positive means adaptive used fewer shots than probability.
+        saved, ci = paired_difference(raw[profile]["probability"], raw[profile]["adaptive"])
+        diff_rows.append([
+            profile, f"{saved:+.2f}",
+            f"+/- {ci:.2f}" if games > 1 else "unavailable (n=1)",
+            ("CI excludes zero" if abs(saved) > ci else "CI includes zero") if games > 1 else "descriptive only",
+        ])
+    comparison = _table(
+        "PAIRED COMPARISON | Shots saved by adaptive vs probability",
+        ["Player profile", "Mean shots saved", "95% CI half-width", "Interpretation"],
+        diff_rows,
+        note="Positive values favour adaptive. The interval is a normal-approximation 95% CI for paired differences.",
+    )
+    return [result, comparison]
 
 
 def run_placement(games, hist_matches, seed):
     histories = _histories(hist_matches, seed)
     rows = []
     for profile in PROFILES:
-        h = histories[profile]
-        rand = [shots_needed_by_player(profile, h, False, seed + 200_000 + g) for g in range(games)]
-        adap = [shots_needed_by_player(profile, h, True, seed + 200_000 + g) for g in range(games)]
-        d, ci = paired_difference(adap, rand)
-        rows.append([profile, fmt(summarize(rand)), fmt(summarize(adap)), f"{d:+.1f} ± {ci:.1f}"])
-    return _table(
-        f"Shots the player needs to sink the AI's fleet (higher is better for the AI; {games} games)",
-        ["player profile", "random placement", "adaptive placement", "difference ± 95% CI"], rows)
+        history = histories[profile]
+        random_results = [
+            shots_needed_by_player(profile, history, False, seed + 200_000 + game)
+            for game in range(games)
+        ]
+        adaptive_results = [
+            shots_needed_by_player(profile, history, True, seed + 200_000 + game)
+            for game in range(games)
+        ]
+        difference, ci = paired_difference(adaptive_results, random_results)
+        rows.append([
+            profile, _format_stats(random_results), _format_stats(adaptive_results),
+            f"{difference:+.2f} +/- {ci:.2f}",
+        ])
+    return [_table(
+        f"PLACEMENT | Player shots needed to sink the AI fleet (n={games}; higher is better)",
+        ["Player profile", "Random placement", "Adaptive placement", "Adaptive - random (95% CI)"],
+        rows,
+        note="Positive differences mean the player's task took more shots against adaptive placement.",
+    )]
 
 
 def run_learning(games, seed, sizes=(0, 1, 3, 5, 10, 20)):
@@ -95,13 +133,18 @@ def run_learning(games, seed, sizes=(0, 1, 3, 5, 10, 20)):
     for profile in PROFILES:
         row = [profile]
         for size in sizes:
-            h = generate_history(profile, size, seed=seed + 31 * size) if size else []
-            shots = [shots_to_sink("adaptive", profile, h, seed + 300_000 + g) for g in range(games)]
-            row.append(fmt(summarize(shots)))
+            history = generate_history(profile, size, seed=seed + 31 * size) if size else []
+            shots = [
+                shots_to_sink("adaptive", profile, history, seed + 300_000 + game)
+                for game in range(games)
+            ]
+            row.append(_format_stats(shots))
         rows.append(row)
-    return _table(
-        f"Adaptive AI: shots to sink vs matches seen by the model (lower is better; {games} games)",
-        ["player profile"] + [f"{s} matches" for s in sizes], rows)
+    return [_table(
+        f"LEARNING | Adaptive shots required by training-history size (n={games}; lower is better)",
+        ["Player profile"] + [f"{size} matches" for size in sizes], rows,
+        note="Each column uses a separately generated synthetic history; this is a controlled simulation, not live-user learning.",
+    )]
 
 
 def run_matches(games, hist_matches, seed):
@@ -109,48 +152,82 @@ def run_matches(games, hist_matches, seed):
     rows = []
     for profile in PROFILES:
         row = [profile]
-        for s in STRATEGY_NAMES:
+        for strategy in STRATEGY_NAMES:
             wins = sum(
-                play_full_match(s, profile, histories[profile], seed + 400_000 + g)[0] == "AI"
-                for g in range(games))
-            p, half = win_rate(wins, games)
-            row.append(f"{p:.0%} ± {half:.0%}")
+                play_full_match(strategy, profile, histories[profile], seed + 400_000 + game)[0] == "AI"
+                for game in range(games)
+            )
+            rate, half_width = win_rate(wins, games)
+            interval = f" +/- {half_width:.1%}" if games > 1 else " (CI unavailable)"
+            row.append(f"{rate:.1%}{interval} ({wins}/{games})")
         rows.append(row)
-    return _table(
-        f"AI win rate in full games (human moves first; {games} games)",
-        ["player profile"] + list(STRATEGY_NAMES), rows)
+    return [_table(
+        f"FULL MATCHES | AI win rate (n={games}; synthetic player moves first)",
+        ["Player profile"] + list(STRATEGY_NAMES), rows,
+        note="Win-rate intervals use a normal approximation; small samples can make this estimate imprecise.",
+    )]
 
 
-def save(results, path):
-    RESULTS_DIR.mkdir(exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        for r in results:
-            w.writerow([r["title"]])
-            w.writerow(r["header"])
-            w.writerows(r["rows"])
-            w.writerow([])
-    print(f"\nSaved tables to {path}")
+def save(results, path, games, history, seed):
+    """Export every displayed table, including paired comparisons and run metadata."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.writer(file)
+        writer.writerow(["Battleship AI benchmark"])
+        writer.writerow(["Generated (UTC)", datetime.now(timezone.utc).isoformat(timespec="seconds")])
+        writer.writerow(["Games per experiment", games])
+        writer.writerow(["Training history matches", history])
+        writer.writerow(["Random seed", seed])
+        writer.writerow(["Scope", "Synthetic player profiles; results are not guarantees for real players"])
+        writer.writerow([])
+        for result in results:
+            writer.writerow([result["title"]])
+            writer.writerow(result["header"])
+            writer.writerows(result["rows"])
+            if result["note"]:
+                writer.writerow(["Note", result["note"]])
+            writer.writerow([])
+    print(f"\nFull benchmark tables saved to: {path}")
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--games", type=int, default=200, help="games per cell (default 200)")
-    ap.add_argument("--history", type=int, default=10, help="matches the adaptive model has seen")
-    ap.add_argument("--seed", type=int, default=2026)
-    ap.add_argument("--only", choices=["shooting", "placement", "learning", "matches"])
-    ap.add_argument("--save", action="store_true", help="write tables to evaluation/results/")
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--games", type=int, default=200, help="games per experiment cell (default: 200)")
+    parser.add_argument("--history", type=int, default=10, help="synthetic matches used to train the model (default: 10)")
+    parser.add_argument("--seed", type=int, default=2026, help="random seed for repeatable runs")
+    parser.add_argument("--only", choices=["shooting", "placement", "learning", "matches"])
+    parser.add_argument("--save", action="store_true", help="save all displayed tables to evaluation/results/")
+    parser.add_argument("--output", type=Path, help="custom CSV output path (also enables saving)")
+    args = parser.parse_args()
+
+    if args.games < 1:
+        parser.error("--games must be at least 1")
+    if args.history < 0:
+        parser.error("--history cannot be negative")
+
+    print("=" * 76)
+    print("BATTLESHIP AI | EXPERIMENTAL BENCHMARK")
+    print(f"Games per cell: {args.games} | Training history: {args.history} | Seed: {args.seed}")
+    print("Profiles: " + ", ".join(PROFILES))
+    print("=" * 76)
 
     jobs = {
-        "shooting": lambda: run_shooting(a.games, a.history, a.seed),
-        "placement": lambda: run_placement(a.games, a.history, a.seed),
-        "learning": lambda: run_learning(a.games, a.seed),
-        "matches": lambda: run_matches(a.games, a.history, a.seed),
+        "shooting": lambda: run_shooting(args.games, args.history, args.seed),
+        "placement": lambda: run_placement(args.games, args.history, args.seed),
+        "learning": lambda: run_learning(args.games, args.seed),
+        "matches": lambda: run_matches(args.games, args.history, args.seed),
     }
-    results = [job() for name, job in jobs.items() if a.only in (None, name)]
-    if a.save:
-        save(results, RESULTS_DIR / ("benchmark_%s.csv" % (a.only or "all")))
+    selected = [name for name in jobs if args.only in (None, name)]
+    results = []
+    for name in selected:
+        print(f"\nRunning experiment: {name} ...")
+        results.extend(jobs[name]())
+
+    if args.save or args.output:
+        output = args.output or RESULTS_DIR / f"benchmark_{args.only or 'all'}.csv"
+        save(results, output, args.games, args.history, args.seed)
+
+    print("\nBenchmark complete.")
 
 
 if __name__ == "__main__":
