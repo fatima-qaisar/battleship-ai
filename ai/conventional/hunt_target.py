@@ -50,35 +50,54 @@ class HuntTargetAI:
         return self.last_shot
 
     def _get_target_cells(self, board_view):
-        # Collect un attacked cells directly adjacent to active hits.
+        # Ships are straight lines. Once two hits sit next to each other,
+        # the ship must continue along that line, so only the two cells at
+        # the ends of the run are worth firing at.
+        line_cells = self._line_extension_cells(board_view)
+        if line_cells:
+            return list(line_cells)
+
+        # Otherwise (a single isolated hit) try all four neighbours.
         target_cells = set()
 
         for x, y in self.active_hits:
-
-            # Check the four orthogonal neighboring cells.
-            neighbors = [
-                (x + 1, y),
-                (x - 1, y),
-                (x, y + 1),
-                (x, y - 1)
-            ]
-
-            for nx, ny in neighbors:
-
-                # Ignore coordinates outside the board.
-                if not (0 <= nx < config.GRID_SIZE):
-                    continue
-
-                if not (0 <= ny < config.GRID_SIZE):
-                    continue
-
-                # Only add cells that have not already been attacked.
-                if board_view[ny][nx] == config.EMPTY:
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if self._is_unshot(board_view, nx, ny):
                     target_cells.add((nx, ny))
 
         return list(target_cells)
 
-    def record_result(self, result):
+    @staticmethod
+    def _is_unshot(board_view, x, y):
+        return (
+            0 <= x < config.GRID_SIZE
+            and 0 <= y < config.GRID_SIZE
+            and board_view[y][x] == config.EMPTY
+        )
+
+    def _line_extension_cells(self, board_view):
+        """Unshot cells at both ends of every straight run of 2+ active hits."""
+        cells = set()
+
+        for dx, dy in ((1, 0), (0, 1)):
+            for x, y in self.active_hits:
+                # Only start from the first hit of a run.
+                if (x - dx, y - dy) in self.active_hits:
+                    continue
+                if (x + dx, y + dy) not in self.active_hits:
+                    continue
+
+                ex, ey = x, y
+                while (ex + dx, ey + dy) in self.active_hits:
+                    ex, ey = ex + dx, ey + dy
+
+                for cx, cy in ((x - dx, y - dy), (ex + dx, ey + dy)):
+                    if self._is_unshot(board_view, cx, cy):
+                        cells.add((cx, cy))
+
+        return cells
+
+    def record_result(self, result, sunk_cells=None):
         # Update the AI's knowledge using the result of its previous shot.
         if self.last_shot is None:
             return
@@ -90,7 +109,15 @@ class HuntTargetAI:
             # Include the final hit before clearing the sunk ship's hits.
             self.active_hits.add(self.last_shot)
 
-            # Find all connected hits belonging to this ship.
+            # If the game told us exactly which cells sank, use that.
+            # (Flood-filling can wrongly remove the hits of a DIFFERENT
+            # ship that happens to touch the sunk one.)
+            if sunk_cells is not None:
+                self.active_hits.difference_update(sunk_cells)
+                self.last_shot = None
+                return
+
+            # Fallback: find all connected hits belonging to this ship.
             sunk_cells = {self.last_shot}
             pending = [self.last_shot]
 

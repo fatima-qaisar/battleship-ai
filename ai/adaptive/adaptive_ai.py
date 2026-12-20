@@ -3,7 +3,7 @@ The Hard difficulty AI.
 
 It adapts to the human player in two ways:
 1. Placement: hides its ships where the player has historically shot least.
-2. Attacking: takes the base probability heatmap (Member 2) and nudges it
+2. Attacking: takes the base probability heatmap and nudges it
    toward cells where this player tends to hide ships.
 
 Both use the "opponent_model" dict built by opponent_model.build_opponent_model().
@@ -16,6 +16,12 @@ import config
 from engine.ship import Ship
 from engine.ship_placement import can_place_ship, place_ship
 from ai.conventional.probability import get_probability_heatmap
+from ai.strategies import Strategy
+from ai.board_info import (
+    remaining_lengths as _remaining_lengths,
+    sunk_cells as _sunk_cells,
+    active_hits as _active_hits_for,
+)
 from .opponent_model import build_opponent_model
 
 
@@ -39,33 +45,6 @@ def _ship_length(ship):
     if isinstance(ship, dict):
         return ship["length"]
     return ship.length
-
-
-def _remaining_lengths(board):
-    """Lengths of the ships on this board that are not sunk yet."""
-    ships = getattr(board, "ships", [])
-    if not ships:
-        return list(config.FLEET.values())
-    return [ship.length for ship in ships if not ship.is_sunk()]
-
-
-def _sunk_cells(board):
-    cells = set()
-    for ship in getattr(board, "ships", []):
-        if ship.is_sunk():
-            cells.update(ship.coordinates)
-    return cells
-
-
-def _active_hits(board, view):
-    """HIT cells that belong to a ship that is not sunk yet (still worth chasing)."""
-    sunk = _sunk_cells(board)
-    return {
-        (x, y)
-        for y in range(config.GRID_SIZE)
-        for x in range(config.GRID_SIZE)
-        if view[y][x] == config.HIT and (x, y) not in sunk
-    }
 
 
 def _neutral_model():
@@ -129,8 +108,6 @@ def get_hard_ai_shot(board, remaining_ships, opponent_model=None):
         remaining_ships: ships the AI still has to sink (lengths, Ship objects,
             or dicts).
         opponent_model: dict from build_opponent_model(); None = neutral.
-        base_heatmap_fn: optional override for tests; default is Member 2's
-            probability.get_probability_heatmap, else the fallback.
 
     How the score for each unshot cell is built:
         base probability (where ships can fit / continue a hit)
@@ -171,7 +148,7 @@ def get_hard_ai_shot(board, remaining_ships, opponent_model=None):
     strength = MAX_BIAS_STRENGTH * confidence
     horizontal_factor = 1.0 + confidence * (bias["horizontal_bias"] - 0.5)
     vertical_factor = 1.0 + confidence * (0.5 - bias["horizontal_bias"])
-    hits = _active_hits(board, view)
+    hits = _active_hits_for(board, view)
 
     scores = {}
     for x, y in candidates:
@@ -191,7 +168,7 @@ def get_hard_ai_shot(board, remaining_ships, opponent_model=None):
 
 
 
-class HardAI:
+class HardAI(Strategy):
     """
     Adaptive AI wrapper for the Battleship game.
 
@@ -200,6 +177,13 @@ class HardAI:
     - Adaptive shooting
     - Refreshing the model using saved match history
     """
+
+    name = "adaptive"
+    label = "Expert (Adaptive)"
+    description = (
+        "Probability AI that also learns where THIS player hides ships and "
+        "which cells they shoot, from saved match history."
+    )
 
     def __init__(self, history=None):
         if history is None:
@@ -227,7 +211,7 @@ class HardAI:
             self.opponent_model
         )
 
-    def __call__(self, board):
+    def choose_shot(self, board):
         remaining_ships = _remaining_lengths(board)
 
         return get_hard_ai_shot(

@@ -11,6 +11,7 @@ from engine.ship_placement import (
 )
 from ai.conventional.random_ai import RandomAI
 from ai.adaptive.player_history import save_match_data
+from ai.strategies import STRATEGY_LABELS, STRATEGY_NAMES, make_strategy
 from .board_view import BoardView
 from .components import StyledButton
 from .placement_view import PlacementView
@@ -20,7 +21,7 @@ class BattleshipUI:
 
     def __init__(self, root, ai_move_fn=None):
         self.root = root
-        self.root.title("Battleship AI")
+        self._set_title(ai_move_fn)
 
         # Use RandomAI by default. A supplied AI can be used instead.
         self.ai = RandomAI()
@@ -45,6 +46,33 @@ class BattleshipUI:
 
         # Prevent recording the same completed match twice.
         self.match_recorded = False
+
+        # -------------------- Opponent selection --------------------
+
+        name = getattr(ai_move_fn, "name", None)
+        self.opponent_name = name if name in STRATEGY_LABELS else None
+
+        opponent_frame = tk.Frame(root)
+        opponent_frame.pack(pady=(10, 0))
+
+        tk.Label(
+            opponent_frame,
+            text="Opponent:",
+            font=("Arial", 10, "bold")
+        ).pack(side=tk.LEFT, padx=(0, 6))
+
+        self.opponent_var = tk.StringVar(
+            value=STRATEGY_LABELS.get(self.opponent_name, "Custom")
+        )
+
+        self.opponent_menu = tk.OptionMenu(
+            opponent_frame,
+            self.opponent_var,
+            *[STRATEGY_LABELS[n] for n in STRATEGY_NAMES],
+            command=self.on_opponent_selected
+        )
+        self.opponent_menu.config(width=24)
+        self.opponent_menu.pack(side=tk.LEFT)
 
         # -------------------- Status --------------------
 
@@ -95,6 +123,10 @@ class BattleshipUI:
         self.placement_view = PlacementView(root, self)
         self.placement_view.pack(pady=10)
 
+        # The rotate button says "(R)", so the key has to work.
+        self.root.bind("<KeyPress-r>", lambda event: self.toggle_orientation())
+        self.root.bind("<KeyPress-R>", lambda event: self.toggle_orientation())
+
         # -------------------- Game Controls --------------------
 
         controls = tk.Frame(root, bg="#E8F1EC")
@@ -130,6 +162,45 @@ class BattleshipUI:
             hover_fill="#D99B1F",
             text_color="#294C50"
         ).pack(side=tk.LEFT, padx=8)
+
+    # =========================================================
+    # OPPONENT SELECTION
+    # =========================================================
+
+    def _set_title(self, strategy):
+        label = getattr(strategy, "label", "Random")
+        self.root.title(f"Battleship AI - {label}")
+
+    def _game_in_progress(self):
+        return (
+            not self.placing_ships
+            and not self.game.game_over
+            and bool(self.player_shots or self.ai_shots)
+        )
+
+    def on_opponent_selected(self, label):
+        name = next(
+            (n for n, text in STRATEGY_LABELS.items() if text == label),
+            None
+        )
+
+        if name is None or name == self.opponent_name:
+            return
+
+        # Switching starts a fresh game, so ask before abandoning one.
+        if self._game_in_progress() and not messagebox.askyesno(
+            "Change opponent",
+            "Changing the opponent abandons the current game. Continue?"
+        ):
+            self.opponent_var.set(
+                STRATEGY_LABELS.get(self.opponent_name, "Custom")
+            )
+            return
+
+        self.opponent_name = name
+        self.ai_move_fn = make_strategy(name)
+        self._set_title(self.ai_move_fn)
+        self.reset_game()
 
     # =========================================================
     # GRID CREATION
@@ -327,7 +398,8 @@ class BattleshipUI:
 
             x, y = shot
 
-        # Validate the AI's selected coordinate.
+        # Validate the AI's selected coordinate. A buggy strategy must never
+        # freeze the game, so fall back to a random legal shot instead.
         if (
             not isinstance(x, int)
             or not isinstance(y, int)
@@ -335,10 +407,15 @@ class BattleshipUI:
             or not (0 <= y < config.GRID_SIZE)
             or (x, y) in self.ai_shots
         ):
-            self.status_label.config(
-                text="AI selected an invalid position."
+            fallback = self.ai.choose_shot(
+                self.game.player_board.get_hidden_board_view()
             )
-            return
+
+            if fallback is None:
+                self.status_label.config(text="AI has no available moves.")
+                return
+
+            x, y = fallback
 
         result = self.game.play_turn(x, y)
 
@@ -400,6 +477,12 @@ class BattleshipUI:
 
         save_match_data(match_record)
         self.match_recorded = True
+
+        # Rebuild the opponent model so the AI uses this match immediately
+        # (New Game), instead of only after the program is restarted.
+        refresh = getattr(self.ai_move_fn, "refresh", None)
+        if callable(refresh):
+            refresh()
 
     # =========================================================
     # BOARD REFRESH
@@ -497,6 +580,13 @@ class BattleshipUI:
             )
 
             self.refresh_boards()
+
+            # If the save was made while the AI was about to move, resume.
+            if (
+                not self.game.game_over
+                and self.game.current_turn == "AI"
+            ):
+                self.root.after(300, self.run_ai_turn)
 
         else:
 
