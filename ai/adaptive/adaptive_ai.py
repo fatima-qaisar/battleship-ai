@@ -1,5 +1,5 @@
 """
-The Hard difficulty AI.
+The Expert difficulty AI.
 
 It adapts to the human player in two ways:
 1. Placement: hides its ships where the player has historically shot least.
@@ -98,7 +98,7 @@ def adaptive_ship_placement(board, opponent_model=None):
 
 
 # ---------------------------------------------------------------- shooting
-def get_hard_ai_shot(board, remaining_ships, opponent_model=None):
+def get_expert_ai_shot(board, remaining_ships, opponent_model=None):
     """
     Choose the AI's next shot at `board` (the HUMAN's board).
 
@@ -168,7 +168,7 @@ def get_hard_ai_shot(board, remaining_ships, opponent_model=None):
 
 
 
-class HardAI(Strategy):
+class ExpertAI(Strategy):
     """
     Adaptive AI wrapper for the Battleship game.
 
@@ -257,7 +257,7 @@ if __name__ == "__main__":
 
     target = Board()
     place_ships_randomly(target)
-    ai = HardAI()
+    ai =    ExpertAI()
     seen = set()
     while not target.is_all_sunk():
         x, y = ai(target)
@@ -265,5 +265,5 @@ if __name__ == "__main__":
         seen.add((x, y))
         assert target.receive_attack(x, y) in ("HIT", "MISS", "SUNK")
 
-    print(f"Hard AI sank a full fleet in {len(seen)} shots with no repeats.")
+    print(f"Expert AI sank a full fleet in {len(seen)} shots with no repeats.")
     print("adaptive_ai tests passed.")

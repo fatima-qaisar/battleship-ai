@@ -6,7 +6,7 @@ Why this file exists
 The four strategies were written separately and had four different calling
 conventions (RandomAI.choose_shot(view), HuntTargetAI.choose_shot(view) +
 record_result(), ProbabilityAI.choose_shot(view, remaining, sunk), and
-HardAI.__call__(board)). That made them impossible to swap in the game or to
+ExpertAI.__call__(board)). That made them impossible to swap in the game or to
 compare fairly in the benchmark.
 
 Every strategy here is a callable:
@@ -103,8 +103,8 @@ class ProbabilityStrategy(Strategy):
 
 def _adaptive_class():
     # Imported lazily: adaptive_ai imports this module's helpers.
-    from ai.adaptive.adaptive_ai import HardAI
-    return HardAI
+    from ai.adaptive.adaptive_ai import ExpertAI
+    return ExpertAI
 
 
 STRATEGY_NAMES = ("random", "hunt_target", "probability", "adaptive")
@@ -116,7 +116,7 @@ _SIMPLE = {
 }
 
 
-# Menu text for the UI, in difficulty order (HardAI.label must match "adaptive").
+# Menu text for the UI, in difficulty order.
 STRATEGY_LABELS = {
     "random": RandomStrategy.label,
     "hunt_target": HuntTargetStrategy.label,
